@@ -20,6 +20,9 @@ const opcionesCookie = () => ({
   httpOnly: true,
   secure: esProduccion(),
   sameSite: esProduccion() ? 'none' : 'lax',
+  // Cookie particionada (CHIPS): el front y la API son sitios distintos en onrender.com,
+  // y los navegadores bloquean las cookies de terceros que no son particionadas.
+  partitioned: esProduccion(),
 });
 
 function enviarSesion(res, status, usuario) {
