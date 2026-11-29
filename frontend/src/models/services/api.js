@@ -17,7 +17,8 @@ export const SESION_EXPIRADA = 'scorepulse:sesion-expirada';
 
 const CODIGOS_SESION_INVALIDA = ['TOKEN_EXPIRADO', 'TOKEN_INVALIDO', 'TOKEN_REQUERIDO', 'USUARIO_NO_ENCONTRADO'];
 
-async function pedir(ruta, { method = 'GET', body } = {}) {
+// body: objeto que se envía como JSON. formData: FormData (archivos); el navegador pone el Content-Type multipart.
+async function pedir(ruta, { method = 'GET', body, formData } = {}) {
   const headers = {};
   if (body !== undefined) headers['Content-Type'] = 'application/json';
 
@@ -27,7 +28,7 @@ async function pedir(ruta, { method = 'GET', body } = {}) {
       method,
       headers,
       credentials: 'include',
-      body: body !== undefined ? JSON.stringify(body) : undefined
+      body: formData ?? (body !== undefined ? JSON.stringify(body) : undefined)
     });
   } catch {
     throw new ApiError(0, 'SIN_CONEXION', 'No se pudo conectar con el servidor. Revisa tu conexión e inténtalo de nuevo.');
@@ -87,6 +88,14 @@ export const api = {
   facetas: () => pedir('/partituras/facetas'),
   crearPartitura: (datos) => pedir('/partituras', { method: 'POST', body: datos }),
   calificar: (id, valor) => pedir(`/partituras/${id}/ratings`, { method: 'POST', body: { valor } }),
+
+  // PDF de la partitura (bucket privado en la nube): se sube por la API y se descarga con un enlace temporal
+  subirArchivo: (id, archivo) => {
+    const fd = new FormData();
+    fd.append('archivo', archivo);
+    return pedir(`/partituras/${id}/archivo`, { method: 'POST', formData: fd });
+  },
+  enlaceArchivo: (id) => pedir(`/partituras/${id}/archivo`),
 
   // Repertorio y favoritos
   repertorio: () => pedir('/usuarios/me/repertorio'),
