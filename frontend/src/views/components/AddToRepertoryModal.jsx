@@ -69,7 +69,7 @@ export default function AddToRepertoryModal() {
             </svg>
           </div>
           <div className="modal-header-text">
-            <h2 id="add-repertory-modal-title" className="modal-title">Añadir Obra a Mi Repertorio (CU01)</h2>
+            <h2 id="add-repertory-modal-title" className="modal-title">Añadir Obra a Mi Repertorio</h2>
             <p className="modal-subtitle">Marca una pieza como tocada/aprendida para recalcular tu nivel técnico</p>
           </div>
           <button

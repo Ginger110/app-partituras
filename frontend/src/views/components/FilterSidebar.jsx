@@ -100,7 +100,7 @@ export default function FilterSidebar({
         <div className="sort-select-wrapper sidebar-sort-wrapper">
           <select
             id="sidebar-sort-select"
-            className="sort-select"
+            className="form-select"
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value)}
             aria-label="Ordenar partituras por criterio"
@@ -117,8 +117,8 @@ export default function FilterSidebar({
       <div className="filter-group">
         <label className="filter-group-title" htmlFor="filter-diff-max">
           <span>Dificultad Técnica Máxima</span>
-          <span className="diff-current-val font-mono">{filters.maxDifficulty.toFixed(1)} / 10.0</span>
         </label>
+          <span className="diff-current-val font-mono">{filters.maxDifficulty.toFixed(1)} / 10.0</span>
         <input
           id="filter-diff-max"
           type="range"

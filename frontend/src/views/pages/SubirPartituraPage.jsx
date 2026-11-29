@@ -136,7 +136,7 @@ export default function SubirPartituraPage() {
             </svg>
           </div>
           <div>
-            <h1 className="subir-title">Publicar Obra o Arreglo en el Catálogo (CU03)</h1>
+            <h1 className="subir-title">Publicar Obra o Arreglo en el Catálogo</h1>
             <p className="subir-subtitle">
               Sube una partitura nueva o aporta un arreglo/transcripción a una obra ya catalogada. El sistema calibrará su dificultad dinámicamente con los ratings comunitarios.
             </p>
@@ -384,7 +384,7 @@ export default function SubirPartituraPage() {
                 id="partitura-archivo"
                 type="file"
                 accept="application/pdf,.pdf"
-                className={`form-input ${displayedErrors.archivo ? 'form-input-error' : ''}`}
+                className={`form-file form-input ${displayedErrors.archivo ? 'form-input-error' : ''}`}
                 onChange={handleArchivoChange}
               />
               {archivo && !displayedErrors.archivo && (

@@ -231,7 +231,6 @@ export default function PerfilPage() {
               <path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"></path>
             </svg>
             <span>Editar Perfil & Seguridad</span>
-            <span className="tab-counter-badge">Ajustes</span>
           </button>
         </div>
 
@@ -276,7 +275,7 @@ export default function PerfilPage() {
                       <th scope="col">Instrumento</th>
                       <th scope="col">Dificultad de la Obra</th>
                       <th scope="col">Estado de Impacto</th>
-                      <th scope="col">Tu Calificación (CU02)</th>
+                      <th scope="col">Tu Calificación</th>
                       <th scope="col" className="text-right">Acciones</th>
                     </tr>
                   </thead>
@@ -310,10 +309,10 @@ export default function PerfilPage() {
                                 <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
                               </svg>
                               {item.mi_calificacion === 1
-                                ? 'Más exigente (+1)'
+                                ? 'Más exigente'
                                 : item.mi_calificacion === -1
-                                  ? 'Menos exigente (-1)'
-                                  : 'Igual a tu nivel (0)'}
+                                  ? 'Menos exigente'
+                                  : 'Igual a tu nivel'}
                             </span>
                           ) : (
                             <span className="pending-rating-tag">
@@ -327,7 +326,7 @@ export default function PerfilPage() {
                               type="button"
                               className="btn-secondary btn-xs"
                               onClick={() => setRatingModalPartitura(item)}
-                              title="Calificar la dificultad relativa de esta obra (CU02)"
+                              title="Calificar la dificultad relativa de esta obra"
                             >
                               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                                 <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
