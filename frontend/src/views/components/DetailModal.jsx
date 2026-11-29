@@ -10,7 +10,8 @@ export default function DetailModal() {
     favoritos,
     addToRepertorio,
     toggleFavorito,
-    setRatingModalPartitura
+    setRatingModalPartitura,
+    descargarArchivo
   } = useApp();
 
   if (!detailModalPartitura) return null;
@@ -155,9 +156,32 @@ export default function DetailModal() {
             </div>
           )}
 
+          {/* PDF guardado en la nube (bucket privado): se descarga con un enlace temporal */}
+          {partitura.archivo && (
+            <div className="detail-url-section">
+              <span className="url-label">
+                Partitura en PDF ({partitura.archivo.nombre}, {(partitura.archivo.tamano_bytes / 1024 / 1024).toFixed(1)} MB):
+              </span>
+              <button
+                type="button"
+                className="partitura-external-link"
+                onClick={() => descargarArchivo(partitura)}
+                title="Descargar el PDF (requiere iniciar sesión)"
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"></path>
+                  <polyline points="7 10 12 15 17 10"></polyline>
+                  <line x1="12" y1="15" x2="12" y2="3"></line>
+                </svg>
+                <span className="truncate">Descargar PDF</span>
+              </button>
+            </div>
+          )}
+
           {/* Enlace oficial de la partitura */}
+          {partitura.url && (
           <div className="detail-url-section">
-            <span className="url-label">Fuente oficial / Enlace de descarga (PDF):</span>
+            <span className="url-label">Fuente oficial / Enlace externo:</span>
             <a
               href={partitura.url}
               target="_blank"
@@ -173,6 +197,7 @@ export default function DetailModal() {
               <span className="truncate">{partitura.url}</span>
             </a>
           </div>
+          )}
         </div>
 
         {/* Footer de Acciones del Modal: Consistencia de Formato en Recuadros */}

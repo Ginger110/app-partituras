@@ -279,16 +279,57 @@ export function AppProvider({ children }) {
   };
 
   // CU03: Agregar Nueva Partitura / Arreglo
-  const createPartitura = async (data) => {
+  // archivo (opcional): PDF que se sube al bucket en la nube después de crear la partitura
+  const createPartitura = async (data, archivo = null) => {
+    let r;
     try {
-      const r = await api.crearPartitura(data);
-      setPartituras(prev => [r.partitura, ...prev]);
+      r = await api.crearPartitura(data);
+    } catch (e) {
+      addToast(e.message, 'error');
+      return false;
+    }
+    let partitura = r.partitura;
+    if (archivo) {
+      try {
+        partitura = (await api.subirArchivo(partitura.id, archivo)).partitura;
+      } catch (e) {
+        addToast(`La partitura se publicó, pero el PDF no se pudo subir: ${e.message}`, 'error', 7000);
+      }
+    }
+    setPartituras(prev => [partitura, ...prev]);
+    try {
       if (r.obra_creada) setObras(await api.obras());
       setFacetas(await api.facetas());
-      setCatalogVersion(v => v + 1);
-      addToast(`¡"${r.partitura.nombre}" publicada con éxito en el Catálogo!`, 'success');
-      setCurrentView('catalogo');
+    } catch {
+      // el catálogo se refresca igual al volver a la vista
+    }
+    setCatalogVersion(v => v + 1);
+    addToast(`¡"${partitura.nombre}" publicada con éxito en el Catálogo!${partitura.archivo ? ' PDF guardado en la nube.' : ''}`, 'success');
+    setCurrentView('catalogo');
+    return true;
+  };
+
+  // Descarga del PDF: la API entrega un enlace firmado que vence en pocos minutos.
+  // La pestaña se abre antes de pedir el enlace para que el navegador no la bloquee como ventana emergente.
+  const descargarArchivo = async (partitura) => {
+    if (!sesion) {
+      requireAuth(
+        () => addToast('Sesión iniciada. Presiona de nuevo "Descargar PDF".', 'info'),
+        'Inicia sesión para descargar el PDF de la partitura.'
+      );
+      return;
+    }
+    const pestana = window.open('', '_blank');
+    try {
+      const { url } = await api.enlaceArchivo(partitura.id);
+      if (pestana) {
+        pestana.opener = null;
+        pestana.location.href = url;
+      } else {
+        window.location.href = url;
+      }
     } catch (e) {
+      if (pestana) pestana.close();
       addToast(e.message, 'error');
     }
   };
@@ -356,6 +397,7 @@ export function AppProvider({ children }) {
         toggleFavorito: conSesion('Inicia sesión para guardar partituras en tus favoritos.', toggleFavorito),
         submitRating: conSesion('Inicia sesión para calificar la dificultad de esta partitura.', submitRating),
         createPartitura: conSesion('Inicia sesión para subir una partitura.', createPartitura),
+        descargarArchivo,
         updateUserProfile: conSesion('Inicia sesión para editar tu perfil.', updateUserProfile)
       }}
     >

@@ -43,9 +43,14 @@ export default function CardPartitura({ partitura }) {
 
       {/* Cuerpo principal */}
       <div className="score-card-body">
-        <h3 id={`score-title-${partitura.id}`} className="score-title" title={partitura.nombre}>
-          {partitura.nombre}
+        <h3 id={`score-title-${partitura.id}`} className="score-title" title={partitura.obra_nombre || partitura.nombre}>
+          {partitura.obra_nombre || partitura.nombre}
         </h3>
+
+        <p className="score-composer">
+          <span className="composer-label">Edición:</span>
+          <strong>{partitura.nombre}</strong>
+        </p>
         
         <p className="score-composer">
           <span className="composer-label">Compositor:</span>
@@ -53,7 +58,7 @@ export default function CardPartitura({ partitura }) {
         </p>
 
         <p className="score-editor-text">
-          <span>Edición / Transcripción:</span> {partitura.editor || partitura.transcriptor || 'Urtext'}
+          <span>Editor / Transcriptor:</span> {partitura.editor || partitura.transcriptor || 'Urtext'}
         </p>
 
         {/* Zona de Métricas Clave: Nivel de Dificultad Dinámico y Ratings */}

@@ -68,4 +68,10 @@ async function eliminarConReferencias(id) {
   return { ratings: ratings.deletedCount, biblioteca: biblioteca.deletedCount, catalogos: catalogos.modifiedCount };
 }
 
-module.exports = { listar, porId, porIds, crear, actualizarPrecio, facetas, recalcularDificultad, eliminarConReferencias };
+// Guarda (o quita, con null) los datos del PDF en el bucket. Devuelve el documento actualizado.
+async function guardarArchivo(id, archivo) {
+  const cambio = archivo ? { $set: { archivo } } : { $unset: { archivo: '' } };
+  return col().findOneAndUpdate({ _id: id }, cambio, { returnDocument: 'after' });
+}
+
+module.exports = { listar, porId, porIds, crear, actualizarPrecio, facetas, recalcularDificultad, eliminarConReferencias, guardarArchivo };

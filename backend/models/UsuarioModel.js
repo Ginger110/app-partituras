@@ -9,6 +9,7 @@ const { consultar, enTransaccion } = require('../config/mysql');
 const { getDB } = require('../config/db');
 const { ApiError } = require('../utils/errores');
 const PartituraModel = require('./PartituraModel');
+const almacenamiento = require('../config/almacenamiento');
 
 const normalizarEmail = (email) => String(email || '').trim().toLowerCase();
 const hex = (id) => String(id); // ObjectId o string -> 'a1b2...'
@@ -125,7 +126,7 @@ async function resumenPorIds(ids) {
   return new Map(filas.map((f) => [f.id, f]));
 }
 
-// Borrado en cascada entre bases: primero el contenido en MongoDB y después la fila en TiDB.
+// Borrado en cascada entre bases: primero el contenido en MongoDB (y sus PDF en el bucket) y después la fila en TiDB.
 // (Si fallara la parte SQL, el usuario sigue existiendo sin contenido; nunca queda contenido huérfano.)
 async function eliminarConReferencias(id) {
   const db = getDB();
@@ -134,7 +135,8 @@ async function eliminarConReferencias(id) {
 
   const obraIds = (await db.collection('obras').find({ 'subido_por._id': oid }, { projection: { _id: 1 } }).toArray()).map((o) => o._id);
   const catIds = (await db.collection('catalogos').find({ 'subido_por._id': oid }, { projection: { _id: 1 } }).toArray()).map((c) => c._id);
-  const partIds = (await db.collection('partituras').find({ 'obra._id': { $in: obraIds } }, { projection: { _id: 1 } }).toArray()).map((p) => p._id);
+  const partDocs = await db.collection('partituras').find({ 'obra._id': { $in: obraIds } }, { projection: { _id: 1, 'archivo.clave': 1 } }).toArray();
+  const partIds = partDocs.map((p) => p._id);
 
   // Partituras de otros que este usuario calificó: hay que recalcular su dificultad al borrar sus ratings
   const calificadas = await db.collection('ratings').distinct('partitura._id', { 'usuario._id': oid });
@@ -148,6 +150,10 @@ async function eliminarConReferencias(id) {
   r.obras = (await db.collection('obras').deleteMany({ _id: { $in: obraIds } })).deletedCount;
   r.catalogos = (await db.collection('catalogos').deleteMany({ _id: { $in: catIds } })).deletedCount;
   for (const pid of afectadas) await PartituraModel.recalcularDificultad(pid);
+  // Bucket: los PDF de las partituras eliminadas
+  const claves = partDocs.map((p) => p.archivo && p.archivo.clave).filter(Boolean);
+  await almacenamiento.eliminarSinFallar(claves);
+  r.archivos = claves.length;
 
   // TiDB: la FK con ON DELETE CASCADE borra también sus instrumentos
   const res = await consultar('DELETE FROM usuarios WHERE id = ?', [hex(id)]);

@@ -3,6 +3,9 @@ import { useApp } from '../../context/useApp';
 import { isValidUrl } from '../../utils/difficultyUtils';
 import BadgeDificultad from '../components/BadgeDificultad';
 
+const MAX_PDF_MB = 25;
+const formatearTamano = (bytes) => (bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
+
 export default function SubirPartituraPage() {
   const { obras, createPartitura, setCurrentView, uiState, addToast } = useApp();
 
@@ -29,6 +32,15 @@ export default function SubirPartituraPage() {
   });
 
   const [errors, setErrors] = useState({});
+  // PDF que se subirá al bucket en la nube (opcional si se indica una URL externa)
+  const [archivo, setArchivo] = useState(null);
+  const [enviando, setEnviando] = useState(false);
+
+  const handleArchivoChange = (e) => {
+    const f = e.target.files && e.target.files[0];
+    setArchivo(f || null);
+    setErrors(prev => ({ ...prev, archivo: null, url: null }));
+  };
 
   const handleInputChange = (field, value) => {
     setForm(prev => ({ ...prev, [field]: value }));
@@ -61,11 +73,21 @@ export default function SubirPartituraPage() {
       errs.instrumentacion = 'Selecciona la instrumentación principal.';
     }
 
-    // Validación ESTRICTA y obligatoria de URL
-    if (!form.url || !form.url.trim()) {
-      errs.url = 'El enlace a la partitura (PDF/URL oficial) es obligatorio.';
-    } else if (!isValidUrl(form.url)) {
-      errs.url = 'Formato de URL inválido. Debe comenzar con http:// o https:// (ej: https://imslp.org/...)';
+    // Archivo PDF (se guarda en el bucket) y/o URL externa: al menos uno de los dos
+    if (archivo) {
+      const esPdf = archivo.type === 'application/pdf' || /\.pdf$/i.test(archivo.name);
+      if (!esPdf) {
+        errs.archivo = 'Solo se aceptan archivos PDF.';
+      } else if (archivo.size > MAX_PDF_MB * 1024 * 1024) {
+        errs.archivo = `El PDF no puede superar los ${MAX_PDF_MB} MB (este pesa ${formatearTamano(archivo.size)}).`;
+      }
+    }
+    if (form.url && form.url.trim()) {
+      if (!isValidUrl(form.url)) {
+        errs.url = 'Formato de URL inválido. Debe comenzar con http:// o https:// (ej: https://imslp.org/...)';
+      }
+    } else if (!archivo) {
+      errs.url = 'Sube el PDF de la partitura o indica un enlace a la fuente oficial.';
     }
 
     const diffNum = parseFloat(form.dificultadEstimada);
@@ -76,8 +98,9 @@ export default function SubirPartituraPage() {
     return errs;
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    if (enviando) return;
     const validationErrors = validate();
 
     if (Object.keys(validationErrors).length > 0) {
@@ -86,10 +109,12 @@ export default function SubirPartituraPage() {
       return;
     }
 
-    createPartitura({
-      modo,
-      ...form
-    });
+    setEnviando(true);
+    try {
+      await createPartitura({ modo, ...form }, archivo);
+    } finally {
+      setEnviando(false);
+    }
   };
 
   // Si uiState === 'error', simular validaciones visuales en rojo
@@ -97,7 +122,7 @@ export default function SubirPartituraPage() {
     nombre_obra: 'Campo obligatorio: ingresa el título de la obra original.',
     autor_obra: 'Campo obligatorio: ingresa el nombre del compositor.',
     nombre_partitura: 'Título de la edición obligatorio.',
-    url: 'Error de validación: La URL es obligatoria y debe iniciar con https://'
+    url: 'Error de validación: sube el PDF o indica una URL que comience con https://'
   } : errors;
 
   return (
@@ -350,10 +375,33 @@ export default function SubirPartituraPage() {
               </div>
             </div>
 
-            {/* CAMPO OBLIGATORIO DE URL (CON VALIDACIÓN ESTRICTA) */}
+            {/* ARCHIVO PDF: se guarda en el bucket privado en la nube (Backblaze B2) */}
+            <div className="form-field-group url-highlight-group">
+              <label htmlFor="partitura-archivo" className="form-label">
+                Archivo PDF de la Partitura <span className="req-star">*</span>
+              </label>
+              <input
+                id="partitura-archivo"
+                type="file"
+                accept="application/pdf,.pdf"
+                className={`form-input ${displayedErrors.archivo ? 'form-input-error' : ''}`}
+                onChange={handleArchivoChange}
+              />
+              {archivo && !displayedErrors.archivo && (
+                <span className="field-hint">Seleccionado: {archivo.name} ({formatearTamano(archivo.size)})</span>
+              )}
+              {displayedErrors.archivo && (
+                <span className="field-error-msg">{displayedErrors.archivo}</span>
+              )}
+              <span className="field-hint">
+                Máximo {MAX_PDF_MB} MB. Se guarda de forma privada en la nube y se descarga con un enlace temporal. Si no tienes el PDF, indica abajo el enlace a la fuente oficial.
+              </span>
+            </div>
+
+            {/* URL EXTERNA (opcional si se sube el PDF) */}
             <div className="form-field-group url-highlight-group">
               <label htmlFor="partitura-url" className="form-label">
-                URL Correspondiente de la Partitura (PDF o Fuente Oficial) <span className="req-star">*</span>
+                URL de la Fuente Oficial {archivo ? '(opcional)' : <span className="req-star">*</span>}
               </label>
               <div className="url-input-wrapper">
                 <svg className="url-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -367,14 +415,13 @@ export default function SubirPartituraPage() {
                   placeholder="https://imslp.org/... o https://midominio.com/partitura.pdf"
                   value={form.url}
                   onChange={(e) => handleInputChange('url', e.target.value)}
-                  required
                 />
               </div>
               {displayedErrors.url && (
                 <span className="field-error-msg">{displayedErrors.url}</span>
               )}
               <span className="field-hint">
-                Requisito obligatorio: enlace directo al archivo de partitura o repositorio público.
+                Enlace al archivo de la partitura o a un repositorio público (por ejemplo IMSLP). Obligatorio solo si no subes el PDF.
               </span>
             </div>
 
@@ -406,11 +453,12 @@ export default function SubirPartituraPage() {
             <button
               type="submit"
               className="btn-primary btn-submit-score btn-sm"
+              disabled={enviando}
             >
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                 <polyline points="20 6 9 17 4 12"></polyline>
               </svg>
-              Publicar Partitura en el Catálogo
+              {enviando ? (archivo ? 'Subiendo PDF…' : 'Publicando…') : 'Publicar Partitura en el Catálogo'}
             </button>
           </div>
         </form>

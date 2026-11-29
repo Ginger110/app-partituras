@@ -10,6 +10,7 @@ API REST de **ScorePulse (App Partituras)**, una plataforma colaborativa para ca
 |---|---|---|
 | **Relacional** | TiDB Cloud (compatible con MySQL), AWS us-east-1 | Tablas \`usuarios\` y \`usuario_instrumentos\`: identidad, credenciales, rol y perfil |
 | **NoSQL** | MongoDB Atlas, AWS us-east-1 | Colecciones \`obras\`, \`catalogos\`, \`partituras\`, \`ratings\` y \`biblioteca\` (repertorio y guardados) |
+| **Archivos** | Backblaze B2 (bucket privado, API compatible con S3), US East | PDF de las partituras. MongoDB guarda solo sus metadatos en \`partituras.archivo\` |
 
 Los documentos de MongoDB guardan el **id del usuario** (el mismo ObjectId de 24 caracteres que es la PK de \`usuarios\` en TiDB).
 Las **consultas entre ambas bases** se resuelven en la API: primero se leen los documentos en MongoDB y luego, en **una sola**
@@ -35,18 +36,20 @@ Todos los errores tienen la forma \`{ "error": { "codigo": "...", "mensaje": "..
 
 | HTTP | Código | Significado |
 |---|---|---|
-| 400 | ID_INVALIDO, PARAMETRO_INVALIDO, DATOS_INVALIDOS, JSON_INVALIDO, VALIDACION_BD | Id mal formado, parámetro fuera de rango, datos faltantes, JSON inválido o datos que no cumplen las reglas de la BD |
+| 400 | ID_INVALIDO, PARAMETRO_INVALIDO, DATOS_INVALIDOS, JSON_INVALIDO, VALIDACION_BD, ARCHIVO_INVALIDO | Id mal formado, parámetro fuera de rango, datos faltantes, JSON inválido o datos que no cumplen las reglas de la BD |
 | 401 | TOKEN_REQUERIDO, TOKEN_EXPIRADO, CREDENCIALES_INVALIDAS, USUARIO_NO_ENCONTRADO | No hay sesión, expiró, credenciales incorrectas o la cuenta ya no existe |
 | 403 | TOKEN_INVALIDO, SIN_PERMISO, ADMIN_DESHABILITADO | Cookie inválida, falta el rol/autoría, o las operaciones de estructura están deshabilitadas |
-| 404 | *_NO_ENCONTRADA, RUTA_NO_ENCONTRADA | El recurso o la ruta no existe |
+| 404 | *_NO_ENCONTRADA, ARCHIVO_NO_ENCONTRADO, RUTA_NO_ENCONTRADA | El recurso o la ruta no existe |
 | 409 | DUPLICADO, EMAIL_REGISTRADO, YA_EN_REPERTORIO, YA_EN_FAVORITOS, USUARIO_DEMO_PROTEGIDO, DDL_NO_PERMITIDO | Viola un índice/clave única o una regla de negocio |
+| 413 | ARCHIVO_MUY_GRANDE | El PDF supera el tamaño máximo (\`MAX_PDF_MB\`, 25 MB) |
 | 500 | ERROR_INTERNO | Error inesperado |
-| 503 | BD_NO_DISPONIBLE | La base relacional no responde (\`/health\` indica cuál falla) |
+| 503 | BD_NO_DISPONIBLE, ALMACENAMIENTO_NO_CONFIGURADO | La base relacional o el bucket no están disponibles (\`/health\` indica cuál falla) |
 
 ## Límites y cuotas
 * La API **no implementa límites propios por cliente** (rate limiting).
 * **TiDB Cloud Starter** (gratuito): cuota mensual de almacenamiento y de *Request Units*; la API abre como máximo \`DB_POOL_SIZE\` conexiones (5 por defecto).
 * **MongoDB Atlas M0** (gratuito): 512 MB de almacenamiento y un máximo de 100 operaciones por segundo.
+* **Backblaze B2** (gratuito): 10 GB de almacenamiento. Cada PDF puede pesar como máximo 25 MB.
 * **Render** (plan gratuito): tras un periodo de inactividad el servidor se suspende y la primera solicitud puede tardar más.
 
 ## Consideraciones de seguridad
@@ -56,6 +59,7 @@ Todos los errores tienen la forma \`{ "error": { "codigo": "...", "mensaje": "..
 * **Acceso por IP:** TiDB y Atlas solo aceptan conexiones desde las IPs de salida de Render (y las de desarrollo), no desde cualquier IP.
 * Contraseñas con hash **bcrypt** (los usuarios semilla conservan scrypt); nunca se devuelven en las respuestas.
 * Cookie de sesión \`HttpOnly\`, y en producción \`Secure\`, \`SameSite=None\` y \`Partitioned\` (CHIPS), porque el front y la API están en dominios distintos.
+* **Archivos:** bucket **privado** (cifrado en reposo por B2), con una llave de aplicación limitada a ese bucket. Se aceptan solo PDF (se revisa la firma \`%PDF-\` del contenido, no solo la extensión). La descarga usa **enlaces firmados que vencen en 5 minutos** y exige sesión; la clave interna del archivo nunca se expone.
 * CORS restringido al dominio del front (\`CORS_ORIGIN\`) con \`credentials: true\`.
 * Conexiones a TiDB y Atlas cifradas con TLS. Credenciales y \`JWT_SECRET\` en variables de entorno (\`.env\` no se sube al repositorio).
 * Los ids de las respuestas son strings; la API nunca expone el hash de contraseña.
@@ -76,6 +80,7 @@ const BD = { mongo: '**BD:** MongoDB', tidb: '**BD:** TiDB (relacional)', ambas:
 const body = (schema, example, description) => ({ required: true, ...(description ? { description } : {}), content: json(schema, example) });
 
 const EJ_PARTITURA = {
+  archivo: { nombre: 'libertango-general.pdf', tamano_bytes: 482113, subido_en: '2026-11-28T18:00:00.000Z' },
   id: '65a104000000000000000005', id_obra: '65a102000000000000000004', nombre: 'Libertango - Partitura general',
   obra_nombre: 'Libertango', autor_obra: 'Astor Piazzolla', instrumentacion: 'Cuarteto de cuerdas', estilo: 'Tango',
   arreglo: 'Versión para cuarteto', arreglista: 'Lucía Herrera', transcriptor: null, editor: 'Cuerdas del Sur',
@@ -114,11 +119,11 @@ const paths = {
       tags: ['Partituras'], summary: 'Subir una partitura (CU03)',
       description: '**BD:** MongoDB. Publica una partitura asociada a una **obra nueva** (`modo: obra_nueva`) o a una **obra existente** (`modo: existente`). Publicar cuenta como un primer rating "igual a mi nivel" del usuario. (INSERT de la Etapa 1)',
       parameters: [demo],
-      requestBody: body({ type: 'object', required: ['instrumentacion', 'url'], properties: {
+      requestBody: body({ type: 'object', required: ['instrumentacion'], properties: {
         modo: { type: 'string', enum: ['obra_nueva', 'existente'] }, id_obra: { type: 'string', description: 'Requerido si modo = existente' },
         nombre_obra: { type: 'string' }, autor_obra: { type: 'string' }, nombre_partitura: { type: 'string' }, estilo: { type: 'string' },
         instrumentacion: { type: 'string' }, arreglo: { type: 'string' }, arreglista: { type: 'string' }, transcriptor: { type: 'string' },
-        editor: { type: 'string' }, url: { type: 'string' }, info: { type: 'string' }, precio: { type: 'integer', minimum: 0 }, dificultadEstimada: { type: 'number', minimum: 1, maximum: 10 },
+        editor: { type: 'string' }, url: { type: 'string', description: 'Enlace externo. Opcional si después se sube el PDF con POST /partituras/{id}/archivo' }, info: { type: 'string' }, precio: { type: 'integer', minimum: 0 }, dificultadEstimada: { type: 'number', minimum: 1, maximum: 10 },
       } }, { modo: 'obra_nueva', nombre_obra: 'Nocturno Op. 9 No. 2', autor_obra: 'Frédéric Chopin', estilo: 'Romántico', instrumentacion: 'Piano solo', url: 'https://imslp.org/nocturno.pdf', precio: 0, dificultadEstimada: 6.5 }),
       responses: { 201: resp('Partitura creada', { type: 'object', properties: { partitura: ref('Partitura'), obra_creada: { type: 'boolean' }, obra_id: { type: 'string' } } }),
         400: e400, 404: e404('OBRA_NO_ENCONTRADA', 'No existe la obra seleccionada'), 401: e401 },
@@ -131,8 +136,27 @@ const paths = {
   '/partituras/{id}': {
     get: { tags: ['Partituras'], summary: 'Ficha de una partitura', description: BD.mongo, parameters: [pid()],
       responses: { 200: resp('Partitura', ref('Partitura'), EJ_PARTITURA), 400: errResp('Id inválido', 'ID_INVALIDO'), 404: e404('PARTITURA_NO_ENCONTRADA', 'No existe una partitura con ese id') } },
-    delete: { tags: ['Partituras'], summary: 'Eliminar una partitura', description: '**BD:** MongoDB. DELETE de la Etapa 1. Solo quien subió la obra o un moderador (si no, **403**). Como MongoDB no tiene claves foráneas, la API elimina también sus ratings, sus entradas de biblioteca y la quita de los catálogos.', parameters: [pid(), demo],
-      responses: { 200: resp('Eliminada', { type: 'object', properties: { mensaje: { type: 'string' }, limpieza: { type: 'object' } } }, { mensaje: 'Partitura eliminada.', limpieza: { ratings: 1, biblioteca: 2, catalogos: 1 } }), 400: errResp('Id inválido', 'ID_INVALIDO'), 404: e404('PARTITURA_NO_ENCONTRADA', 'No existe una partitura con ese id') } },
+    delete: { tags: ['Partituras'], summary: 'Eliminar una partitura', description: '**BD:** MongoDB. DELETE de la Etapa 1. Solo quien subió la obra o un moderador (si no, **403**). Como MongoDB no tiene claves foráneas, la API elimina también sus ratings, sus entradas de biblioteca, la quita de los catálogos y borra su PDF del bucket.', parameters: [pid(), demo],
+      responses: { 200: resp('Eliminada', { type: 'object', properties: { mensaje: { type: 'string' }, limpieza: { type: 'object' } } }, { mensaje: 'Partitura eliminada.', limpieza: { ratings: 1, biblioteca: 2, catalogos: 1, archivo: 1 } }), 400: errResp('Id inválido', 'ID_INVALIDO'), 404: e404('PARTITURA_NO_ENCONTRADA', 'No existe una partitura con ese id') } },
+  },
+  '/partituras/{id}/archivo': {
+    post: { tags: ['Archivos (bucket)'], summary: 'Subir el PDF de la partitura',
+      description: '**Almacenamiento:** Backblaze B2 (API S3) + **BD:** MongoDB. Recibe el PDF en `multipart/form-data` (campo `archivo`, máx. 25 MB), comprueba que el contenido empiece con `%PDF-`, lo guarda en el bucket privado con la clave `partituras/{id}/{uuid}.pdf` y registra sus metadatos en `partituras.archivo`. Si ya había un PDF, lo reemplaza y borra el anterior del bucket. Solo quien subió la obra o un moderador.',
+      parameters: [pid(), demo],
+      requestBody: { required: true, content: { 'multipart/form-data': { schema: { type: 'object', required: ['archivo'], properties: { archivo: { type: 'string', format: 'binary', description: 'Archivo PDF' } } } } } },
+      responses: { 201: resp('PDF guardado', { type: 'object', properties: { mensaje: { type: 'string' }, partitura: ref('Partitura') } }),
+        400: errResp('No es un PDF válido', 'ARCHIVO_INVALIDO'), 403: errResp('Solo quien subió la obra o un moderador', 'SIN_PERMISO'), 404: e404('PARTITURA_NO_ENCONTRADA', 'No existe una partitura con ese id'),
+        413: errResp('El PDF supera los 25 MB', 'ARCHIVO_MUY_GRANDE'), 503: errResp('Almacenamiento no disponible', 'ALMACENAMIENTO_NO_CONFIGURADO') } },
+    get: { tags: ['Archivos (bucket)'], summary: 'Enlace de descarga del PDF',
+      description: '**Almacenamiento:** Backblaze B2. Requiere sesión. Devuelve un **enlace firmado** (GET de S3 prefirmado) que vence en 5 minutos; el navegador descarga el archivo directo desde el bucket, sin pasar por la API.',
+      parameters: [pid(), demo],
+      responses: { 200: resp('Enlace temporal', { type: 'object', properties: { url: { type: 'string' }, expira_en: { type: 'string', format: 'date-time' }, nombre: { type: 'string' }, tamano_bytes: { type: 'integer' } } },
+        { url: 'https://s3.us-east-005.backblazeb2.com/scorepulse-partituras-bucket/partituras/65a1.../9f3c....pdf?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Expires=300&X-Amz-Signature=...', expira_en: '2026-11-28T19:05:00.000Z', nombre: 'Clair de lune.pdf', tamano_bytes: 482113 }),
+        404: errResp('La partitura no tiene PDF', 'ARCHIVO_NO_ENCONTRADO') } },
+    delete: { tags: ['Archivos (bucket)'], summary: 'Eliminar el PDF de la partitura',
+      description: '**Almacenamiento:** Backblaze B2 + **BD:** MongoDB. Borra el objeto del bucket y quita `archivo` de la partitura. Solo quien subió la obra o un moderador.',
+      parameters: [pid(), demo],
+      responses: { 200: resp('PDF eliminado', { type: 'object', properties: { mensaje: { type: 'string' }, partitura: ref('Partitura') } }), 403: e403, 404: errResp('La partitura no tiene PDF', 'ARCHIVO_NO_ENCONTRADO') } },
   },
   '/partituras/{id}/precio': { put: { tags: ['Partituras'], summary: 'Actualizar el precio', description: '**BD:** MongoDB. UPDATE de la Etapa 1. Solo quien subió la obra o un moderador (si no, **403**).', parameters: [pid(), demo],
     requestBody: body({ type: 'object', required: ['precio'], properties: { precio: { type: 'integer', minimum: 0 } } }, { precio: 8000 }),
@@ -183,14 +207,14 @@ const paths = {
   '/usuarios/{id}/nivel': { put: { tags: ['Usuarios'], summary: 'Actualizar el nivel técnico de un usuario', description: '**BD:** TiDB. UPDATE parametrizado (solo moderador). Los ratings ya emitidos no cambian (guardan una foto del nivel).', parameters: [pid('id', 'Id del usuario'), demo],
     requestBody: body({ type: 'object', required: ['nivel_tecnico'], properties: { nivel_tecnico: { type: 'number', minimum: 1, maximum: 10 } } }, { nivel_tecnico: 6.5 }),
     responses: { 200: resp('Usuario actualizado', ref('Usuario')), 400: e400, 404: e404('USUARIO_NO_ENCONTRADO', 'No existe un usuario con ese id') } } },
-  '/usuarios/{id}': { delete: { tags: ['Usuarios'], summary: 'Eliminar un usuario (moderador)', description: '**BD:** MongoDB + TiDB. Borrado **en cascada entre bases**: primero elimina en MongoDB sus obras, catálogos, las partituras de esas obras, sus ratings y su biblioteca (y recalcula la dificultad de las partituras que había calificado); después borra la fila en TiDB, y la FK `ON DELETE CASCADE` elimina sus instrumentos. No permite eliminar al usuario demo.',
+  '/usuarios/{id}': { delete: { tags: ['Usuarios'], summary: 'Eliminar un usuario (moderador)', description: '**BD:** MongoDB + TiDB. Borrado **en cascada entre bases**: primero elimina en MongoDB sus obras, catálogos, las partituras de esas obras, sus ratings y su biblioteca (y recalcula la dificultad de las partituras que había calificado); borra del bucket los PDF de esas partituras; y al final borra la fila en TiDB, y la FK `ON DELETE CASCADE` elimina sus instrumentos. No permite eliminar al usuario demo.',
     parameters: [pid('id', 'Id del usuario'), demo], responses: { 200: resp('Eliminado', null), 403: e403, 404: e404('USUARIO_NO_ENCONTRADO', 'No existe un usuario con ese id'), 409: errResp('Es el usuario demo', 'USUARIO_DEMO_PROTEGIDO') } } },
   '/admin/estructura': { post: { tags: ['Administración'], summary: 'Equivalentes de ALTER y DROP (moderador)', description: '**BD:** TiDB (`alter1`) y MongoDB (`alter2`, `drop`). Solo rol moderador y con `ENABLE_ADMIN=true`.\n\n* `alter1` — responde **409 DDL_NO_PERMITIDO**: la tabla `usuarios` está en TiDB y la API se conecta con un usuario sin permiso de ALTER (mínimo privilegio). Su equivalente, `created_at`, ya está en `db/schema.sql`.\n* `alter2` — ALTER TABLE MODIFY: convierte `precio` a Decimal128.\n* `drop` — DROP TABLE: elimina la colección `ratings` (se restaura con `npm run seed`).', parameters: [demo],
     requestBody: body({ type: 'object', required: ['tipo'], properties: { tipo: { type: 'string', enum: ['alter1', 'alter2', 'drop'] } } }, { tipo: 'alter1' }),
     responses: { 200: resp('Operación ejecutada', null), 400: e400, 403: e403, 409: errResp('ALTER no permitido sobre TiDB para el usuario de la app', 'DDL_NO_PERMITIDO') } } },
   '/health': { get: { tags: ['Sistema'], summary: 'Estado de la API y de ambas bases',
-    description: 'Ejecuta `ping` en MongoDB y `SELECT 1` en TiDB y mide cuánto tarda cada una. Responde **200** si ambas responden y **503** si alguna falla (sin exponer el detalle del error).',
-    responses: { 200: resp('Ambas bases responden', ref('Salud'), { estado: 'ok', bases: { mongodb: { ok: true, ms: 12 }, tidb: { ok: true, ms: 18 } }, fecha: '2026-11-28T19:00:00.000Z' }),
+    description: 'Ejecuta `ping` en MongoDB y `SELECT 1` en TiDB y mide cuánto tarda cada una; también lista un objeto del bucket para informar su estado. Responde **200** si ambas bases responden y **503** si alguna falla (el bucket es informativo: sin él la app funciona, pero no se pueden subir ni descargar PDF).',
+    responses: { 200: resp('Ambas bases responden', ref('Salud'), { estado: 'ok', bases: { mongodb: { ok: true, ms: 12 }, tidb: { ok: true, ms: 18 } }, almacenamiento: { proveedor: 'Backblaze B2 (API S3)', ok: true, ms: 95 }, fecha: '2026-11-28T19:00:00.000Z' }),
       503: resp('Alguna base no responde', ref('Salud'), { estado: 'degradado', bases: { mongodb: { ok: true, ms: 11 }, tidb: { ok: false, ms: 5003 } }, fecha: '2026-11-28T19:00:00.000Z' }) } } },
 };
 
@@ -228,7 +252,8 @@ const schemas = {
   Partitura: { type: 'object', example: EJ_PARTITURA, properties: {
     id: { type: 'string' }, id_obra: { type: 'string' }, nombre: { type: 'string' }, obra_nombre: { type: 'string' }, autor_obra: { type: 'string' },
     instrumentacion: { type: 'string' }, estilo: { type: 'string' }, arreglo: { type: 'string', nullable: true }, arreglista: { type: 'string', nullable: true },
-    transcriptor: { type: 'string', nullable: true }, editor: { type: 'string', nullable: true }, url: { type: 'string' }, info: { type: 'string' }, precio: { type: 'integer' },
+    transcriptor: { type: 'string', nullable: true }, editor: { type: 'string', nullable: true }, url: { type: 'string', nullable: true },
+    archivo: { type: 'object', nullable: true, description: 'PDF en el bucket (null si no tiene)', properties: { nombre: { type: 'string' }, tamano_bytes: { type: 'integer' }, subido_en: { type: 'string', format: 'date-time' } } }, info: { type: 'string' }, precio: { type: 'integer' },
     dificultadEstimada: { type: 'number' }, dificultadCalculada: { type: 'number' }, totalRatings: { type: 'integer' },
     dificultadSumas: { type: 'object', properties: { suma_ponderada: { type: 'number' }, suma_pesos: { type: 'number' } } }, creada_en: { type: 'string', format: 'date-time', nullable: true } } },
   ItemRepertorio: { allOf: [ref('Partitura'), { type: 'object', properties: { fecha_agregado: { type: 'string', example: '2026-11-02' }, estado_dominio: { type: 'string', example: 'Dominada' }, calificado: { type: 'boolean' }, mi_calificacion: { type: 'integer', nullable: true, enum: [-1, 0, 1] } } }] },
@@ -237,7 +262,7 @@ const schemas = {
   Obra: { type: 'object', properties: { id: { type: 'string' }, nombre: { type: 'string' }, autor: { type: 'string' }, epoca: { type: 'string', nullable: true }, info: { type: 'string', nullable: true }, anno: { type: 'integer', nullable: true }, version: { type: 'string', nullable: true }, autor_version: { type: 'string', nullable: true } } },
   Catalogo: { type: 'object', properties: { id: { type: 'string' }, nombre: { type: 'string' }, instrumento: { type: 'string' }, estilo: { type: 'string' }, autor: { type: 'string' }, subido_por: { type: 'object', properties: { id: { type: 'string' }, nombre: { type: 'string' } } }, partituras: { type: 'array', items: { type: 'object' } } } },
   Rating: { type: 'object', properties: { id: { type: 'string' }, id_usuario: { type: 'string' }, usuario: { type: 'string', description: 'Nombre actual del autor (TiDB)' }, usuario_avatar: { type: 'string', nullable: true, description: 'Avatar actual del autor (TiDB)' }, usuario_nivel_actual: { type: 'number', nullable: true, description: 'Nivel técnico actual del autor (TiDB)' }, id_partitura: { type: 'string' }, valor: { type: 'integer', enum: [-1, 0, 1] }, nivel_usuario: { type: 'number', description: 'Nivel del usuario cuando calificó (foto histórica, MongoDB)' } } },
-  Salud: { type: 'object', properties: { estado: { type: 'string', enum: ['ok', 'degradado'] }, bases: { type: 'object', properties: { mongodb: { type: 'object', properties: { ok: { type: 'boolean' }, ms: { type: 'integer' } } }, tidb: { type: 'object', properties: { ok: { type: 'boolean' }, ms: { type: 'integer' } } } } }, fecha: { type: 'string', format: 'date-time' } } },
+  Salud: { type: 'object', properties: { estado: { type: 'string', enum: ['ok', 'degradado'] }, almacenamiento: { type: 'object', properties: { proveedor: { type: 'string' }, ok: { type: 'boolean' }, ms: { type: 'integer' }, configurado: { type: 'boolean' } } }, bases: { type: 'object', properties: { mongodb: { type: 'object', properties: { ok: { type: 'boolean' }, ms: { type: 'integer' } } }, tidb: { type: 'object', properties: { ok: { type: 'boolean' }, ms: { type: 'integer' } } } } }, fecha: { type: 'string', format: 'date-time' } } },
   Facetas: { type: 'object', properties: { instrumentaciones: { type: 'array', items: { type: 'object', properties: { valor: { type: 'string' }, cantidad: { type: 'integer' } } } }, estilos: { type: 'array', items: { type: 'object', properties: { valor: { type: 'string' }, cantidad: { type: 'integer' } } } }, precio: { type: 'object' } } },
 };
 
@@ -245,7 +270,7 @@ module.exports = {
   openapi: '3.0.3',
   info: { title: 'API ScorePulse (App Partituras)', version: '3.0.0', description: DESCRIPCION },
   servers: [{ url: '/api', description: 'Servidor actual' }],
-  tags: [{ name: 'Autenticación' }, { name: 'Partituras' }, { name: 'Ratings' }, { name: 'Repertorio y favoritos' }, { name: 'Catálogos y obras' }, { name: 'Usuarios' }, { name: 'Administración' }, { name: 'Sistema' }],
+  tags: [{ name: 'Autenticación' }, { name: 'Partituras' }, { name: 'Ratings' }, { name: 'Repertorio y favoritos' }, { name: 'Archivos (bucket)' }, { name: 'Catálogos y obras' }, { name: 'Usuarios' }, { name: 'Administración' }, { name: 'Sistema' }],
   paths,
   components: {
     schemas,
