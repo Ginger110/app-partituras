@@ -14,7 +14,8 @@ router.get('/me/favoritos', conUsuarioAutenticado, ctrl.listarFavoritos);
 router.post('/me/favoritos', conUsuarioAutenticado, ctrl.agregarFavorito);
 router.delete('/me/favoritos/:partituraId', conUsuarioAutenticado, ctrl.quitarFavorito);
 
-// Operaciones por id (solo moderador)
+// Moderación (solo moderador)
+router.get('/', conUsuarioAutenticado, requerirModerador, ctrl.listar);
 router.put('/:id/nivel', conUsuarioAutenticado, requerirModerador, ctrl.actualizarNivelPorId);
 router.delete('/:id', conUsuarioAutenticado, requerirModerador, ctrl.eliminar);
 

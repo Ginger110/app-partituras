@@ -359,6 +359,19 @@ export function AppProvider({ children }) {
     }
   };
 
+  // Vuelve a pedir el catálogo, las facetas y las obras (después de moderar partituras)
+  const refrescarCatalogo = async () => {
+    try {
+      const [lista, opciones, listaObras] = await Promise.all([api.partituras(), api.facetas(), api.obras()]);
+      setPartituras(lista);
+      setFacetas(opciones);
+      setObras(listaObras);
+    } catch {
+      // si falla, la vista del catálogo vuelve a intentarlo al cambiar catalogVersion
+    }
+    setCatalogVersion(v => v + 1);
+  };
+
   return (
     <AppContext.Provider
       value={{
@@ -380,6 +393,7 @@ export function AppProvider({ children }) {
         errorCarga,
         reintentarCarga,
         catalogVersion,
+        refrescarCatalogo,
         uiState,
         setUiState: handleSetUiState,
         ratingModalPartitura,

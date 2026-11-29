@@ -30,4 +30,27 @@ async function conEstadisticas(usuario) {
   return { ...usuario, estadisticas: { repertorio, favoritos, ratings, obras_subidas: obras } };
 }
 
-module.exports = { conUsuarios, conEstadisticas };
+// Moderación: usuarios de TiDB + su actividad en MongoDB. Tres agregaciones ($group) para TODOS los usuarios,
+// no una consulta por usuario.
+async function conActividad(usuarios) {
+  const db = getDB();
+  const ids = usuarios.map((u) => u._id);
+  const contar = async (coleccion, campo, filtroExtra = {}) => {
+    const filas = await db.collection(coleccion).aggregate([
+      { $match: { [campo]: { $in: ids }, ...filtroExtra } },
+      { $group: { _id: `$${campo}`, total: { $sum: 1 } } },
+    ]).toArray();
+    return new Map(filas.map((f) => [String(f._id), f.total]));
+  };
+  const [ratings, obras, repertorio] = await Promise.all([
+    contar('ratings', 'usuario._id'),
+    contar('obras', 'subido_por._id'),
+    contar('biblioteca', 'usuario_id', { lista: 'repertorio' }),
+  ]);
+  return usuarios.map((u) => {
+    const k = String(u._id);
+    return { ...u, estadisticas: { ratings: ratings.get(k) || 0, obras_subidas: obras.get(k) || 0, repertorio: repertorio.get(k) || 0 } };
+  });
+}
+
+module.exports = { conUsuarios, conEstadisticas, conActividad };

@@ -100,6 +100,7 @@ function presentarRating(r) {
     usuario_avatar: (r.usuario && r.usuario.avatar_url) ?? null,
     usuario_nivel_actual: num(r.usuario && r.usuario.nivel_tecnico) ?? null,
     id_partitura: idStr(r.partitura && r.partitura._id),
+    partitura: (r.partitura && r.partitura.nombre) ?? null,
     valor: r.valor,
     nivel_usuario: num(r.nivel_usuario),
   };

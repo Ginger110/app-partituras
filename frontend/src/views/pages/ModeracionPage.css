@@ -1,0 +1,103 @@
+/* Estilos de la vista de moderación (solo rol moderador) */
+
+.moderacion-container {
+  max-width: 1100px;
+  margin: 0 auto;
+  width: 100%;
+}
+
+.moderacion-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin-bottom: 1rem;
+}
+
+.moderacion-busqueda {
+  max-width: 400px;
+}
+
+.moderacion-contador {
+  font-size: 0.8rem;
+  color: var(--text-caption);
+}
+
+.moderacion-inline-edit {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.moderacion-input-corto {
+  width: 5.5rem;
+  padding: 0.35rem 0.6rem;
+  font-size: 0.85rem;
+}
+
+.moderacion-input-precio {
+  width: 7.5rem;
+  padding: 0.35rem 0.6rem;
+  font-size: 0.85rem;
+}
+
+.moderacion-actividad {
+  font-size: 0.8rem;
+  color: var(--text-body);
+  white-space: nowrap;
+}
+
+.moderacion-nota {
+  display: block;
+  margin-top: 0.75rem;
+}
+
+.rol-pill {
+  display: inline-block;
+  padding: 0.15rem 0.6rem;
+  border-radius: var(--radius-full);
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: capitalize;
+  background-color: var(--surface-hover);
+  color: var(--text-body);
+  border: 1px solid var(--border-subtle);
+}
+
+.rol-pill-mod {
+  background-color: var(--primary-50);
+  color: var(--primary-600);
+  border-color: var(--primary-100);
+}
+
+[data-theme="dark"] .rol-pill-mod {
+  color: var(--primary-500);
+}
+
+/* Botón de confirmación (segundo clic) */
+.btn-danger-solid {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 600;
+  border-radius: var(--btn-radius);
+  border: 1px solid #DC2626;
+  background-color: #DC2626;
+  color: #FFFFFF;
+  cursor: pointer;
+}
+
+.btn-danger-solid:hover {
+  background-color: #B91C1C;
+  border-color: #B91C1C;
+}
+
+.btn-xs:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.moderacion-container .btn-xs {
+  white-space: nowrap;
+}

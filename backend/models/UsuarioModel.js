@@ -110,6 +110,15 @@ async function actualizar(id, set) {
   }
 }
 
+// Listado para moderación. Búsqueda opcional por nombre o email (LIKE con parámetro, nunca concatenado).
+async function listar({ texto } = {}) {
+  const filtro = texto && String(texto).trim() ? `%${String(texto).trim().replace(/[\\%_]/g, (c) => `\\${c}`)}%` : null;
+  const filas = filtro
+    ? await consultar(`SELECT ${PUBLICAS} FROM usuarios u WHERE u.nombre LIKE ? OR u.email LIKE ? ORDER BY u.created_at DESC LIMIT 200`, [filtro, filtro])
+    : await consultar(`SELECT ${PUBLICAS} FROM usuarios u ORDER BY u.created_at DESC LIMIT 200`);
+  return filas.map((f) => aObjeto(f));
+}
+
 // ---------------------------------------------------------------------------
 // Consultas entre ambas BD
 // ---------------------------------------------------------------------------
@@ -165,6 +174,6 @@ async function eliminarConReferencias(id) {
 const asegurarIndices = async () => {};
 
 module.exports = {
-  porId, porEmail, porEmailConHash, existeEmail, crear, actualizar, eliminarConReferencias,
+  porId, porEmail, porEmailConHash, existeEmail, crear, actualizar, eliminarConReferencias, listar,
   resumenPorIds, asegurarIndices, normalizarEmail,
 };

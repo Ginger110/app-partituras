@@ -7,6 +7,7 @@ import MainLayout from './views/layouts/MainLayout';
 import CatalogoPage from './views/pages/CatalogoPage';
 import PerfilPage from './views/pages/PerfilPage';
 import SubirPartituraPage from './views/pages/SubirPartituraPage';
+import ModeracionPage from './views/pages/ModeracionPage';
 import './App.css';
 
 // Pantalla simple para la carga inicial y los errores de conexión con la API
@@ -50,13 +51,16 @@ function MainRouter() {
 
   return (
     <MainLayout>
-      {/* El catálogo es público; solo perfil y subir partitura exigen sesión */}
+      {/* El catálogo es público; perfil, subir partitura y moderación exigen sesión */}
       {currentView === 'catalogo' && <CatalogoPage />}
       {currentView === 'perfil' && (
         <ProtectedRoute mensaje={VISTAS_PRIVADAS.perfil}><PerfilPage /></ProtectedRoute>
       )}
       {currentView === 'subir' && (
         <ProtectedRoute mensaje={VISTAS_PRIVADAS.subir}><SubirPartituraPage /></ProtectedRoute>
+      )}
+      {currentView === 'moderacion' && (
+        <ProtectedRoute mensaje={VISTAS_PRIVADAS.moderacion}><ModeracionPage /></ProtectedRoute>
       )}
     </MainLayout>
   );

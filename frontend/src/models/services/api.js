@@ -103,5 +103,15 @@ export const api = {
   quitarRepertorio: (id) => pedir(`/usuarios/me/repertorio/${id}`, { method: 'DELETE' }),
   favoritos: () => pedir('/usuarios/me/favoritos'),
   agregarFavorito: (partituraId) => pedir('/usuarios/me/favoritos', { method: 'POST', body: { partituraId } }),
-  quitarFavorito: (id) => pedir(`/usuarios/me/favoritos/${id}`, { method: 'DELETE' })
+  quitarFavorito: (id) => pedir(`/usuarios/me/favoritos/${id}`, { method: 'DELETE' }),
+
+  // Moderación (solo rol moderador; la API responde 403 a los demás)
+  usuarios: (q) => pedir(`/usuarios${queryString({ q })}`),
+  cambiarNivel: (id, nivel_tecnico) => pedir(`/usuarios/${id}/nivel`, { method: 'PUT', body: { nivel_tecnico } }),
+  eliminarUsuario: (id) => pedir(`/usuarios/${id}`, { method: 'DELETE' }),
+  ratingsRecientes: (limite = 50) => pedir(`/ratings${queryString({ limite })}`),
+  eliminarRating: (id) => pedir(`/ratings/${id}`, { method: 'DELETE' }),
+  actualizarPrecio: (id, precio) => pedir(`/partituras/${id}/precio`, { method: 'PUT', body: { precio } }),
+  eliminarPartitura: (id) => pedir(`/partituras/${id}`, { method: 'DELETE' }),
+  eliminarArchivo: (id) => pedir(`/partituras/${id}/archivo`, { method: 'DELETE' })
 };
