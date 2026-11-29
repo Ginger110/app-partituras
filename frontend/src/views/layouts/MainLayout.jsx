@@ -4,7 +4,6 @@ import DetailModal from '../components/DetailModal';
 import AddToRepertoryModal from '../components/AddToRepertoryModal';
 import AuthModal from '../components/AuthModal';
 import ToastNotification from '../components/ToastNotification';
-import UIStateSwitcher from '../components/UIStateSwitcher';
 
 export default function MainLayout({ children }) {
   return (
@@ -20,17 +19,11 @@ export default function MainLayout({ children }) {
       {/* 3. Footer Global */}
       <footer className="global-footer">
         <div className="footer-container">
-          <div className="footer-left">
             <span className="footer-brand">ScorePulse &copy; 2026</span>
             <span className="footer-sep">•</span>
             <span className="footer-sub">Sistema de Catalogación y Cálculo Dinámico de Dificultad Técnica Instrumental</span>
           </div>
-          <div className="footer-right">
-            <span className="wcag-badge" title="Contraste de color certificado >= 4.5:1">
-              ✓ Estándar WCAG AA Accesible
-            </span>
-          </div>
-        </div>
+          
       </footer>
 
       {/* 4. Modales Globales */}
@@ -44,7 +37,6 @@ export default function MainLayout({ children }) {
       <ToastNotification />
 
       {/* 6. Panel Flotante de Demostración de Estados UI (Evaluación) */}
-      <UIStateSwitcher />
     </div>
   );
 }

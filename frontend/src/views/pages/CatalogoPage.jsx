@@ -80,7 +80,7 @@ export default function CatalogoPage() {
             Encuentra tu próxima partitura según tu <span className="highlight-text">nivel técnico</span>
           </h1>
           <p className="search-hero-subtitle">
-            Catálogo colaborativo con cálculo dinámico de dificultad basado en evaluaciones de músicos reales.
+            Catálogo colaborativo con cálculo dinámico de dificultad basado en evaluaciones de músicos.
           </p>
 
           <div className="search-bar-google-wrap">

@@ -43,19 +43,17 @@ export default function CardPartitura({ partitura }) {
 
       {/* Cuerpo principal */}
       <div className="score-card-body">
+        <p className="score-composer">{partitura.autor_obra}</p>
+
         <h3 id={`score-title-${partitura.id}`} className="score-title" title={partitura.obra_nombre || partitura.nombre}>
           {partitura.obra_nombre || partitura.nombre}
         </h3>
 
-        <p className="score-composer">
-          <span className="composer-label">Edición:</span>
+        <p className="score-editor">
+          <span className="editor-label">Edición:</span>
           <strong>{partitura.nombre}</strong>
         </p>
         
-        <p className="score-composer">
-          <span className="composer-label">Compositor:</span>
-          <strong>{partitura.autor_obra}</strong>
-        </p>
 
         <p className="score-editor-text">
           <span>Editor / Transcriptor:</span> {partitura.editor || partitura.transcriptor || 'Urtext'}
@@ -64,12 +62,10 @@ export default function CardPartitura({ partitura }) {
         {/* Zona de Métricas Clave: Nivel de Dificultad Dinámico y Ratings */}
         <div className="score-metrics-row">
           <div className="metric-col">
-            <span className="metric-label">Dificultad Dinámica</span>
             <BadgeDificultad score={partitura.dificultadCalculada} size="md" />
           </div>
 
           <div className="metric-col text-right">
-            <span className="metric-label">Calificaciones</span>
             <div className="ratings-pill" title={`${partitura.totalRatings || 0} usuarios han calificado esta obra`}>
               <svg width="14" height="14" viewBox="0 0 24 24" fill="#F59E0B" stroke="#D97706" strokeWidth="1.5">
                 <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>

@@ -107,7 +107,7 @@ export default function RatingModal() {
             </svg>
           </div>
           <div className="modal-header-text">
-            <h2 id="rating-modal-title" className="modal-title">Calificar Dificultad Técnica (CU02)</h2>
+            <h2 id="rating-modal-title" className="modal-title">Calificar Dificultad Técnica</h2>
             <p className="modal-subtitle">Calibración colaborativa según tu nivel instrumental</p>
           </div>
           <button
