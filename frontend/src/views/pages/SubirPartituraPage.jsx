@@ -2,12 +2,14 @@ import { useState } from 'react';
 import { useApp } from '../../context/useApp';
 import { isValidUrl } from '../../utils/difficultyUtils';
 import BadgeDificultad from '../components/BadgeDificultad';
+import SelectConOtra from '../components/SelectConOtra';
+import { INSTRUMENTACIONES_BASE, ESTILOS_BASE, combinarOpciones, LARGO_MIN, LARGO_MAX } from '../../utils/categorias';
 
 const MAX_PDF_MB = 25;
 const formatearTamano = (bytes) => (bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
 
 export default function SubirPartituraPage() {
-  const { obras, createPartitura, setCurrentView, uiState, addToast } = useApp();
+  const { obras, createPartitura, setCurrentView, uiState, addToast, facetas } = useApp();
 
   const [modo, setModo] = useState('obra_nueva'); // 'obra_nueva' | 'arreglo_existente'
 
@@ -32,6 +34,9 @@ export default function SubirPartituraPage() {
   });
 
   const [errors, setErrors] = useState({});
+  // Opciones = lista base + las que ya existen en el catálogo (así una instrumentación agregada antes aparece en la lista)
+  const opcionesInstrumentacion = combinarOpciones(INSTRUMENTACIONES_BASE, facetas && facetas.instrumentaciones);
+  const opcionesEstilo = combinarOpciones(ESTILOS_BASE, facetas && facetas.estilos);
   // PDF que se subirá al bucket en la nube (opcional si se indica una URL externa)
   const [archivo, setArchivo] = useState(null);
   const [enviando, setEnviando] = useState(false);
@@ -70,7 +75,14 @@ export default function SubirPartituraPage() {
     }
 
     if (!form.instrumentacion) {
-      errs.instrumentacion = 'Selecciona la instrumentación principal.';
+      errs.instrumentacion = 'Selecciona la instrumentación o escribe una nueva.';
+    } else if (form.instrumentacion.length < LARGO_MIN || form.instrumentacion.length > LARGO_MAX) {
+      errs.instrumentacion = `La instrumentación debe tener entre ${LARGO_MIN} y ${LARGO_MAX} caracteres.`;
+    }
+    if (!form.estilo) {
+      errs.estilo = 'Selecciona el estilo o escribe uno nuevo.';
+    } else if (form.estilo.length < LARGO_MIN || form.estilo.length > LARGO_MAX) {
+      errs.estilo = `El estilo debe tener entre ${LARGO_MIN} y ${LARGO_MAX} caracteres.`;
     }
 
     // Archivo PDF (se guarda en el bucket) y/o URL externa: al menos uno de los dos
@@ -287,38 +299,34 @@ export default function SubirPartituraPage() {
                 <label htmlFor="partitura-inst" className="form-label">
                   Instrumentación <span className="req-star">*</span>
                 </label>
-                <select
+                <SelectConOtra
                   id="partitura-inst"
-                  className="form-select"
                   value={form.instrumentacion}
-                  onChange={(e) => handleInputChange('instrumentacion', e.target.value)}
-                >
-                  <option value="Piano solo">Piano solo</option>
-                  <option value="Violín">Violín (solo o con piano)</option>
-                  <option value="Guitarra">Guitarra clásica</option>
-                  <option value="Violonchelo">Violonchelo y Piano</option>
-                  <option value="Flauta">Flauta traversa</option>
-                  <option value="Ensamble de cámara">Ensamble de cámara</option>
-                </select>
+                  onChange={(v) => handleInputChange('instrumentacion', v)}
+                  opciones={opcionesInstrumentacion}
+                  error={displayedErrors.instrumentacion}
+                  placeholder="Ej: Órgano, Arpa, Clarinete y piano"
+                />
+                {displayedErrors.instrumentacion && (
+                  <span className="field-error-msg">{displayedErrors.instrumentacion}</span>
+                )}
               </div>
 
               <div className="form-field-group">
                 <label htmlFor="partitura-estilo" className="form-label">
                   Época / Estilo Musical
                 </label>
-                <select
+                <SelectConOtra
                   id="partitura-estilo"
-                  className="form-select"
                   value={form.estilo}
-                  onChange={(e) => handleInputChange('estilo', e.target.value)}
-                >
-                  <option value="Barroco">Barroco</option>
-                  <option value="Clásico">Clásico</option>
-                  <option value="Romántico">Romántico</option>
-                  <option value="Impresionista">Impresionista</option>
-                  <option value="Contemporáneo">Contemporáneo</option>
-                  <option value="Jazz">Jazz</option>
-                </select>
+                  onChange={(v) => handleInputChange('estilo', v)}
+                  opciones={opcionesEstilo}
+                  error={displayedErrors.estilo}
+                  placeholder="Ej: Minimalismo, Música sacra, Rock"
+                />
+                {displayedErrors.estilo && (
+                  <span className="field-error-msg">{displayedErrors.estilo}</span>
+                )}
               </div>
 
               <div className="form-field-group">

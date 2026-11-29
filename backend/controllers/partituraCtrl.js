@@ -1,6 +1,7 @@
 const crypto = require('crypto');
 const PartituraModel = require('../models/PartituraModel');
 const almacenamiento = require('../config/almacenamiento');
+const categorias = require('../utils/categorias');
 const ObraModel = require('../models/ObraModel');
 const RatingModel = require('../models/RatingModel');
 const BibliotecaModel = require('../models/BibliotecaModel');
@@ -46,8 +47,13 @@ const crear = asyncHandler(async (req, res) => {
   const d = req.body || {};
   const usuario = req.usuario;
 
-  const instrumentacion = texto(d.instrumentacion);
-  if (!instrumentacion) throw new ApiError(400, 'DATOS_INVALIDOS', 'La instrumentación es obligatoria.');
+  if (!texto(d.instrumentacion)) throw new ApiError(400, 'DATOS_INVALIDOS', 'La instrumentación es obligatoria.');
+  // Instrumentación y estilo admiten valores nuevos ("Otra…"), pero se normalizan y, si ya existe uno
+  // equivalente (sin importar mayúsculas ni tildes), se reutiliza: así no se duplican en los filtros.
+  const instrumentacion = categorias.resolver(d.instrumentacion, await PartituraModel.valoresDe('instrumentacion'), 'La instrumentación');
+  const estiloElegido = texto(d.estilo)
+    ? categorias.resolver(d.estilo, [...(await PartituraModel.valoresDe('estilo')), ...(await ObraModel.valoresDe('estilo'))], 'El estilo')
+    : null;
   // La URL externa es opcional: la partitura puede tener en su lugar un PDF propio (POST /partituras/:id/archivo)
   const url = d.url === undefined || d.url === null || String(d.url).trim() === '' ? null : String(d.url).trim();
   if (url && !esUrl(url)) throw new ApiError(400, 'DATOS_INVALIDOS', 'La URL debe comenzar con http:// o https://.');
@@ -64,7 +70,7 @@ const crear = asyncHandler(async (req, res) => {
     const autorObra = texto(d.autor_obra);
     if (!nombreObra || !autorObra) throw new ApiError(400, 'DATOS_INVALIDOS', 'El título de la obra y el compositor son obligatorios.');
     obra = await ObraModel.crear({
-      nombre: nombreObra, info: null, estilo: texto(d.estilo) || null, autor: autorObra,
+      nombre: nombreObra, info: null, estilo: estiloElegido, autor: autorObra,
       anno: null, version: null, autor_version: null,
       subido_por: { _id: usuario._id, nombre: usuario.nombre },
     });
@@ -78,7 +84,7 @@ const crear = asyncHandler(async (req, res) => {
 
   const doc = await PartituraModel.crear({
     nombre: texto(d.nombre_partitura) || `${obra.nombre} (${instrumentacion})`,
-    estilo: texto(d.estilo) || obra.estilo || 'Sin clasificar',
+    estilo: estiloElegido || obra.estilo || 'Sin clasificar',
     instrumentacion,
     obra: { _id: obra._id, nombre: obra.nombre, autor: obra.autor },
     arreglo: texto(d.arreglo) || 'Versión estándar',
