@@ -20,7 +20,11 @@ function presentarPartitura(p) {
     arreglista: p.arreglista ?? null,
     transcriptor: p.transcriptor ?? null,
     editor: p.editor ?? null,
-    url: p.url,
+    url: p.url || null,
+    // PDF guardado en el bucket (la clave interna no se expone; se descarga con GET /partituras/:id/archivo)
+    archivo: p.archivo
+      ? { nombre: p.archivo.nombre_original, tamano_bytes: p.archivo.tamano_bytes, subido_en: p.archivo.subido_en }
+      : null,
     info: p.info,
     precio: num(p.precio),
     dificultadEstimada: d.estimada,

@@ -1,4 +1,6 @@
+const crypto = require('crypto');
 const PartituraModel = require('../models/PartituraModel');
+const almacenamiento = require('../config/almacenamiento');
 const ObraModel = require('../models/ObraModel');
 const RatingModel = require('../models/RatingModel');
 const BibliotecaModel = require('../models/BibliotecaModel');
@@ -46,7 +48,9 @@ const crear = asyncHandler(async (req, res) => {
 
   const instrumentacion = texto(d.instrumentacion);
   if (!instrumentacion) throw new ApiError(400, 'DATOS_INVALIDOS', 'La instrumentación es obligatoria.');
-  if (!esUrl(d.url)) throw new ApiError(400, 'DATOS_INVALIDOS', 'La URL es obligatoria y debe comenzar con http:// o https://.');
+  // La URL externa es opcional: la partitura puede tener en su lugar un PDF propio (POST /partituras/:id/archivo)
+  const url = d.url === undefined || d.url === null || String(d.url).trim() === '' ? null : String(d.url).trim();
+  if (url && !esUrl(url)) throw new ApiError(400, 'DATOS_INVALIDOS', 'La URL debe comenzar con http:// o https://.');
   const precio = d.precio === undefined || d.precio === '' ? 0 : Number(d.precio);
   if (!Number.isInteger(precio) || precio < 0) throw new ApiError(400, 'DATOS_INVALIDOS', 'El precio debe ser un entero mayor o igual a 0.');
   const estimada = d.dificultadEstimada === undefined || d.dificultadEstimada === '' ? 4.0 : Number(d.dificultadEstimada);
@@ -81,7 +85,7 @@ const crear = asyncHandler(async (req, res) => {
     arreglista: texto(d.arreglista) || obra.autor,
     transcriptor: texto(d.transcriptor) || usuario.nombre,
     editor: texto(d.editor) || 'Comunidad Symphonia',
-    url: String(d.url).trim(),
+    url,
     info: texto(d.info) || 'Aportado por usuario.',
     precio,
     dificultad: dificultadInicial(estimada),
@@ -126,9 +130,12 @@ const actualizarPrecio = asyncHandler(async (req, res) => {
 // DELETE /partituras/:id  (DELETE de la Etapa 1, con limpieza de referencias)
 const eliminar = asyncHandler(async (req, res) => {
   const id = parseId(req.params.id);
-  await verificarAutoria(req.usuario, id);
+  const partitura = await verificarAutoria(req.usuario, id);
   const limpieza = await PartituraModel.eliminarConReferencias(id);
   if (!limpieza) throw new ApiError(404, 'PARTITURA_NO_ENCONTRADA', 'No existe una partitura con ese id.');
+  // Además de MongoDB, se borra su PDF del bucket
+  if (partitura.archivo) await almacenamiento.eliminarSinFallar([partitura.archivo.clave]);
+  limpieza.archivo = partitura.archivo ? 1 : 0;
   res.json({ mensaje: 'Partitura eliminada.', limpieza });
 });
 
@@ -177,4 +184,58 @@ const eliminarRating = asyncHandler(async (req, res) => {
   res.json({ mensaje: 'Rating eliminado.', partitura: partitura ? presentarPartitura(partitura) : null });
 });
 
-module.exports = { listar, facetas, obtener, crear, actualizarPrecio, eliminar, listarRatings, calificar, eliminarRating };
+// ---------------------------------------------------------------------------
+// Archivo PDF de la partitura (bucket S3 compatible, privado)
+// ---------------------------------------------------------------------------
+
+// POST /partituras/:id/archivo  (multipart/form-data, campo "archivo")  — autor de la obra o moderador
+const subirArchivo = asyncHandler(async (req, res) => {
+  const id = parseId(req.params.id);
+  const partitura = await verificarAutoria(req.usuario, id);
+  const f = req.file;
+  if (!f) throw new ApiError(400, 'ARCHIVO_INVALIDO', 'Adjunta el PDF en el campo "archivo".');
+  // Se revisa el contenido real, no solo la extensión: todo PDF empieza con "%PDF-"
+  if (f.buffer.subarray(0, 5).toString('latin1') !== '%PDF-') {
+    throw new ApiError(400, 'ARCHIVO_INVALIDO', 'El archivo no es un PDF válido.');
+  }
+  const claveAnterior = partitura.archivo && partitura.archivo.clave;
+  const clave = `partituras/${id.toHexString()}/${crypto.randomUUID()}.pdf`;
+  await almacenamiento.subir(clave, f.buffer, 'application/pdf');
+  const archivo = {
+    clave,
+    nombre_original: (f.originalname || 'partitura.pdf').slice(0, 200),
+    tamano_bytes: f.size,
+    tipo: 'application/pdf',
+    subido_en: new Date(),
+    subido_por: req.usuario._id,
+  };
+  const actualizada = await PartituraModel.guardarArchivo(id, archivo);
+  // Si reemplazó un PDF anterior, se borra del bucket
+  if (claveAnterior) await almacenamiento.eliminarSinFallar([claveAnterior]);
+  res.status(201).json({ mensaje: 'Archivo subido.', partitura: presentarPartitura(actualizada) });
+});
+
+// GET /partituras/:id/archivo  — requiere sesión. Devuelve un enlace firmado que vence en pocos minutos.
+const descargarArchivo = asyncHandler(async (req, res) => {
+  const id = parseId(req.params.id);
+  const p = await PartituraModel.porId(id);
+  if (!p) throw new ApiError(404, 'PARTITURA_NO_ENCONTRADA', 'No existe una partitura con ese id.');
+  if (!p.archivo) throw new ApiError(404, 'ARCHIVO_NO_ENCONTRADO', 'Esta partitura no tiene un PDF subido.');
+  const enlace = await almacenamiento.enlaceDescarga(p.archivo.clave, p.archivo.nombre_original);
+  res.json({ ...enlace, nombre: p.archivo.nombre_original, tamano_bytes: p.archivo.tamano_bytes });
+});
+
+// DELETE /partituras/:id/archivo  — autor de la obra o moderador
+const eliminarArchivo = asyncHandler(async (req, res) => {
+  const id = parseId(req.params.id);
+  const p = await verificarAutoria(req.usuario, id);
+  if (!p.archivo) throw new ApiError(404, 'ARCHIVO_NO_ENCONTRADO', 'Esta partitura no tiene un PDF subido.');
+  await almacenamiento.eliminar(p.archivo.clave);
+  const actualizada = await PartituraModel.guardarArchivo(id, null);
+  res.json({ mensaje: 'Archivo eliminado.', partitura: presentarPartitura(actualizada) });
+});
+
+module.exports = {
+  listar, facetas, obtener, crear, actualizarPrecio, eliminar, listarRatings, calificar, eliminarRating,
+  subirArchivo, descargarArchivo, eliminarArchivo,
+};
