@@ -34,4 +34,7 @@ async function resumenDe(partituraId) {
     : { total: 0, promedio_valor: null, menos_exigente: 0, igual: 0, mas_exigente: 0 };
 }
 
-module.exports = { guardar, porId, eliminar, deLaPartitura, resumenDe };
+// Últimas calificaciones (para moderación), de la más nueva a la más antigua
+const recientes = (limite = 50) => col().find({}).sort({ _id: -1 }).limit(limite).toArray();
+
+module.exports = { guardar, porId, eliminar, deLaPartitura, resumenDe, recientes };

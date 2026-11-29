@@ -7,7 +7,7 @@ const { parseId } = require('../utils/ids');
 const { hashear } = require('../utils/clave');
 const { recalcularNivel, redondear } = require('../utils/dificultad');
 const { presentarUsuario, presentarPartitura, presentarItemBiblioteca, num } = require('../utils/presentadores');
-const { conEstadisticas } = require('../utils/cruzar');
+const { conEstadisticas, conActividad } = require('../utils/cruzar');
 
 const esEmail = (v) => typeof v === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
 const nivelValido = (n) => typeof n === 'number' && n >= 1 && n <= 10;
@@ -156,9 +156,18 @@ const actualizarNivelPorId = asyncHandler(async (req, res) => {
   res.json(presentarUsuario(actualizado));
 });
 
+// GET /usuarios?q=texto  (solo moderador). Consulta entre ambas BD: usuarios de TiDB + actividad en MongoDB
+const listar = asyncHandler(async (req, res) => {
+  const { q } = req.query;
+  if (q !== undefined && typeof q !== 'string') throw new ApiError(400, 'PARAMETRO_INVALIDO', 'q debe ser un texto.');
+  const usuarios = await conActividad(await UsuarioModel.listar({ texto: q }));
+  res.json(usuarios.map(presentarUsuario));
+});
+
 // DELETE /usuarios/:id  (DELETE de la Etapa 1, en cascada; solo moderador)
 const eliminar = asyncHandler(async (req, res) => {
   const id = parseId(req.params.id);
+  if (req.usuario._id.equals(id)) throw new ApiError(409, 'NO_AUTOELIMINAR', 'Un moderador no puede eliminar su propia cuenta desde la moderación.');
   const demo = await UsuarioModel.porEmail(String(process.env.DEMO_USER_EMAIL || 'camila.rojas@example.com').toLowerCase());
   if (demo && demo._id.equals(id)) throw new ApiError(409, 'USUARIO_DEMO_PROTEGIDO', 'No se puede eliminar el usuario demo con el que actúa la API.');
   const limpieza = await UsuarioModel.eliminarConReferencias(id);
@@ -170,5 +179,4 @@ module.exports = {
   me, actualizarMe,
   listarRepertorio: listarLista('repertorio'), agregarRepertorio, quitarRepertorio,
   listarFavoritos: listarLista('guardados'), agregarFavorito, quitarFavorito,
-  crear, actualizarNivelPorId, eliminar,
-};
+  crear, actualizarNivelPorId, eliminar, listar };

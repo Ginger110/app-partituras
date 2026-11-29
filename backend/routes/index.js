@@ -11,6 +11,7 @@ router.use('/partituras',require('./partituraRoutes'));
 router.use('/catalogos', require('./catalogoRoutes'));
 router.use('/usuarios', require('./usuarioRoutes'));
 router.get('/obras', catalogoCtrl.listarObras);
+router.get('/ratings', conUsuarioAutenticado, requerirModerador, partituraCtrl.ratingsRecientes);
 router.delete('/ratings/:id', conUsuarioAutenticado, requerirModerador, partituraCtrl.eliminarRating);
 router.post('/admin/estructura', conUsuarioAutenticado, requerirModerador, adminCtrl.estructura);
 

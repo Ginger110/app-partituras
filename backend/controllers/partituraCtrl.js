@@ -235,7 +235,16 @@ const eliminarArchivo = asyncHandler(async (req, res) => {
   res.json({ mensaje: 'Archivo eliminado.', partitura: presentarPartitura(actualizada) });
 });
 
+// GET /ratings?limite=50  (solo moderador): últimas calificaciones con su autor actual (TiDB)
+const ratingsRecientes = asyncHandler(async (req, res) => {
+  const limite = req.query.limite === undefined ? 50 : Number(req.query.limite);
+  if (!Number.isInteger(limite) || limite < 1 || limite > 200) throw new ApiError(400, 'PARAMETRO_INVALIDO', 'limite debe ser un entero entre 1 y 200.');
+  const ratings = await RatingModel.recientes(limite);
+  res.json((await conUsuarios(ratings, 'usuario')).map(presentarRating));
+});
+
 module.exports = {
+  ratingsRecientes,
   listar, facetas, obtener, crear, actualizarPrecio, eliminar, listarRatings, calificar, eliminarRating,
   subirArchivo, descargarArchivo, eliminarArchivo,
 };
