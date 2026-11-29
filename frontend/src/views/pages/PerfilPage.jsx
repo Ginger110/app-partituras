@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useApp } from '../../context/useApp';
 import BadgeDificultad from '../components/BadgeDificultad';
+import BadgeCalificacion from '../components/BadgeCalificacion';
 import EmptyState from '../components/EmptyState';
 import CardPartitura from '../components/CardPartitura';
 import {
@@ -304,16 +305,10 @@ export default function PerfilPage() {
                         </td>
                         <td>
                           {item.calificado ? (
-                            <span className="calificado-status-tag" title="Ya asignaste tu rating relativo">
-                              <svg width="14" height="14" viewBox="0 0 24 24" fill="#F59E0B" stroke="#D97706" strokeWidth="1">
-                                <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
-                              </svg>
-                              {item.mi_calificacion === 1
-                                ? 'Más exigente'
-                                : item.mi_calificacion === -1
-                                  ? 'Menos exigente'
-                                  : 'Igual a tu nivel'}
-                            </span>
+                            <BadgeCalificacion
+                              valor={item.mi_calificacion}
+                              texto={item.mi_calificacion === 0 ? 'Igual a tu nivel' : undefined}
+                            />
                           ) : (
                             <span className="pending-rating-tag">
                               Pendiente de calificar

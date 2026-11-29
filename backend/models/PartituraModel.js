@@ -74,4 +74,7 @@ async function guardarArchivo(id, archivo) {
   return col().findOneAndUpdate({ _id: id }, cambio, { returnDocument: 'after' });
 }
 
-module.exports = { listar, porId, porIds, crear, actualizarPrecio, facetas, recalcularDificultad, eliminarConReferencias, guardarArchivo };
+// Valores distintos ya usados en un campo (para no duplicar categorías escritas de otra forma)
+const valoresDe = (campo) => col().distinct(campo);
+
+module.exports = { listar, porId, porIds, crear, actualizarPrecio, facetas, recalcularDificultad, eliminarConReferencias, guardarArchivo, valoresDe };

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../../context/useApp';
 import { api } from '../../models/services/api';
 import BadgeDificultad from '../components/BadgeDificultad';
+import BadgeCalificacion from '../components/BadgeCalificacion';
 import EmptyState from '../components/EmptyState';
 import './ModeracionPage.css';
 
@@ -16,7 +17,6 @@ const PESTANAS = [
   { id: 'calificaciones', label: 'Calificaciones', detalle: 'MongoDB + TiDB' },
 ];
 
-const TEXTO_VALOR = { 1: 'Más exigente', 0: 'Igual al nivel', '-1': 'Menos exigente' };
 const formatoCLP = (n) => (n > 0 ? `$${Number(n).toLocaleString('es-CL')} CLP` : 'Gratis');
 
 // Botón que pide un segundo clic para confirmar una acción destructiva
@@ -406,7 +406,7 @@ function TablaCalificaciones({ addToast, refrescarCatalogo }) {
               <tr key={r.id} className="repertory-row">
                 <td><span className="repertory-piece-title">{r.usuario || 'Usuario eliminado'}</span></td>
                 <td><span>{r.partitura || '—'}</span></td>
-                <td><span className="moderacion-actividad">{TEXTO_VALOR[r.valor] ?? r.valor}</span></td>
+                <td><BadgeCalificacion valor={r.valor} /></td>
                 <td>
                   <span className="moderacion-actividad">
                     {r.nivel_usuario != null ? Number(r.nivel_usuario).toFixed(1) : '—'} / {r.usuario_nivel_actual != null ? Number(r.usuario_nivel_actual).toFixed(1) : '—'}
